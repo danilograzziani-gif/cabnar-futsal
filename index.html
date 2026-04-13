@@ -609,34 +609,13 @@ let loaded = false;
 // =============================================
 // FETCH GOOGLE SHEETS CSV
 // =============================================
-function fetchSheet(sheetName) {
-  return new Promise((resolve, reject) => {
-    const cbName = 'cb_' + sheetName.replace(/[^a-z]/gi,'') + '_' + Date.now();
-    const url = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json&callback=${cbName}&sheet=${encodeURIComponent(sheetName)}`;
-    const script = document.createElement('script');
-    const timer = setTimeout(() => {
-      delete window[cbName];
-      document.head.removeChild(script);
-      reject(new Error('Timeout: ' + sheetName));
-    }, 10000);
-    window[cbName] = (data) => {
-      clearTimeout(timer);
-      delete window[cbName];
-      document.head.removeChild(script);
-      try {
-        const cols = data.table.cols.map(c => c.label || c.id);
-        const rows = (data.table.rows || []).map(r => {
-          const obj = {};
-          cols.forEach((c, i) => { obj[c] = r.c && r.c[i] && r.c[i].v != null ? String(r.c[i].v) : ''; });
-          return obj;
-        }).filter(r => Object.values(r).some(v => v));
-        resolve(rows);
-      } catch(e) { reject(e); }
-    };
-    script.src = url;
-    script.onerror = () => { clearTimeout(timer); delete window[cbName]; reject(new Error('Script error: ' + sheetName)); };
-    document.head.appendChild(script);
-  });
+async function fetchSheet(sheetName) {
+  const url = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(sheetName)}&t=${Date.now()}`;
+  const res = await fetch(url, { mode: 'cors' });
+  if (!res.ok) throw new Error(`Error al cargar ${sheetName}: ${res.status}`);
+  const text = await res.text();
+  if (text.includes('<!DOCTYPE') || text.includes('<html')) throw new Error('Sheet no publicado: ' + sheetName);
+  return parseCSV(text);
 }
 
 function parseCSV(text) {
